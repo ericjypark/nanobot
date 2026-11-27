@@ -593,7 +593,14 @@ class OpenAICompatProvider(LLMProvider):
         if new_messages and new_messages[0].get("role") == "system":
             new_messages[0] = _mark(new_messages[0])
         if len(new_messages) >= 3:
-            new_messages[-2] = _mark(new_messages[-2])
+            boundary = -2
+            if (
+                not new_messages[-2].get("content")
+                and new_messages[-1].get("role") == "tool"
+                and new_messages[-1].get("content")
+            ):
+                boundary = -1
+            new_messages[boundary] = _mark(new_messages[boundary])
 
         new_tools = tools
         if tools:

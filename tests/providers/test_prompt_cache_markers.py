@@ -4,6 +4,7 @@ from typing import Any
 
 from nanobot.providers.anthropic_provider import AnthropicProvider
 from nanobot.providers.openai_compat_provider import OpenAICompatProvider
+from nanobot.providers.registry import find_by_name
 
 
 def _openai_tools(*names: str) -> list[dict[str, Any]]:
@@ -85,3 +86,25 @@ def test_openai_compat_marks_only_tail_without_mcp() -> None:
         _openai_tools("read_file", "write_file"),
     )
     assert _marked_openai_tool_names(marked_tools) == ["write_file"]
+
+
+def test_tool_result_keeps_history_marker_for_textless_tool_call() -> None:
+    call = {"id": "call_1", "type": "function", "function": {"name": "lookup", "arguments": "{}"}}
+    messages = [
+        {"role": "system", "content": "Use lookup."},
+        {"role": "user", "content": "Find the value."},
+        {"role": "assistant", "content": "", "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "call_1", "content": "42"},
+    ]
+    provider = OpenAICompatProvider(
+        api_key="test", default_model="anthropic/claude-haiku-4-5", spec=find_by_name("openrouter"),
+    )
+    wire = provider._build_kwargs(
+        messages, tools=None, model=None, max_tokens=128, temperature=0,
+        reasoning_effort=None, tool_choice=None,
+    )["messages"]
+    assert wire[-2]["tool_calls"] == [call]
+    assert wire[-1] == {
+        **messages[-1],
+        "content": [{"type": "text", "text": "42", "cache_control": {"type": "ephemeral"}}],
+    }
